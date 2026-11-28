@@ -1,4 +1,21 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+extension UTType {
+    static let pokeTasksSubtask = UTType(exportedAs: "com.poketasks.subtask")
+}
+
+/// What a dragged subtask carries: enough to find it again on drop. Declared as an exported
+/// type in `PokeTasks/Info.plist` so only this app's subtask drags match it (dropping one into
+/// a text field does nothing).
+struct SubtaskDragRef: Codable, Transferable {
+    let taskID: UUID
+    let subtaskID: UUID
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .pokeTasksSubtask)
+    }
+}
 
 struct TaskRowView: View {
     let task: PetTask
@@ -9,6 +26,7 @@ struct TaskRowView: View {
     let onToggleSubtask: (Subtask) -> Void
     let onDeleteSubtask: (Subtask) -> Void
     let onRenameSubtask: (Subtask, String) -> Void
+    let onMoveSubtask: (_ dragged: UUID, _ target: UUID) -> Void
 
     @State private var isEditing = false
     @State private var editedTitle = ""
@@ -90,9 +108,11 @@ struct TaskRowView: View {
                     ForEach(task.subtasks) { subtask in
                         SubtaskRowView(
                             subtask: subtask,
+                            taskID: task.id,
                             onToggle: { onToggleSubtask(subtask) },
                             onDelete: { onDeleteSubtask(subtask) },
-                            onRename: { onRenameSubtask(subtask, $0) }
+                            onRename: { onRenameSubtask(subtask, $0) },
+                            onDropDragged: { onMoveSubtask($0, subtask.id) }
                         )
                     }
 
@@ -150,12 +170,16 @@ struct TaskRowView: View {
 
 struct SubtaskRowView: View {
     let subtask: Subtask
+    let taskID: UUID
     let onToggle: () -> Void
     let onDelete: () -> Void
     let onRename: (String) -> Void
+    let onDropDragged: (_ draggedSubtaskID: UUID) -> Void
 
     @State private var isEditing = false
     @State private var editedTitle = ""
+    @State private var isDropTargeted = false
+    @FocusState private var isTitleFieldFocused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
@@ -170,6 +194,8 @@ struct SubtaskRowView: View {
                 TextField("", text: $editedTitle)
                     .textFieldStyle(.plain)
                     .font(.system(size: 11))
+                    .focused($isTitleFieldFocused)
+                    .onAppear { isTitleFieldFocused = true }
                     .onSubmit(commitRename)
                     .onExitCommand { isEditing = false }
             } else {
@@ -178,10 +204,9 @@ struct SubtaskRowView: View {
                     .foregroundStyle(subtask.isCompleted ? .secondary : .primary)
                     .font(.system(size: 11))
                     .lineLimit(1)
-                    .onTapGesture(count: 2) {
-                        editedTitle = subtask.title
-                        isEditing = true
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .draggable(SubtaskDragRef(taskID: taskID, subtaskID: subtask.id))
             }
 
             Spacer(minLength: 0)
@@ -193,6 +218,26 @@ struct SubtaskRowView: View {
             }
             .buttonStyle(.plain)
         }
+        .padding(.vertical, 1)
+        .background(
+            RoundedRectangle(cornerRadius: 4)
+                .fill(Color.accentColor.opacity(isDropTargeted ? 0.2 : 0))
+        )
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button {
+                editedTitle = subtask.title
+                isEditing = true
+            } label: {
+                Label("Edit", systemImage: "pencil")
+            }
+        }
+        .dropDestination(for: SubtaskDragRef.self) { items, _ in
+            // Reordering only happens inside one task; a subtask dragged from elsewhere is ignored.
+            guard let item = items.first, item.taskID == taskID else { return false }
+            onDropDragged(item.subtaskID)
+            return true
+        } isTargeted: { isDropTargeted = $0 }
     }
 
     private func commitRename() {

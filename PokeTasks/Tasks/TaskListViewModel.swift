@@ -75,6 +75,36 @@ final class TaskListViewModel: ObservableObject {
         }
     }
 
+    /// Reorders within one task: the dragged subtask takes the target's position (landing after
+    /// it when dragged downward, before it when dragged upward).
+    func moveSubtask(_ subtaskID: UUID, onto targetID: UUID, in taskID: UUID) {
+        guard subtaskID != targetID,
+              let taskIndex = tasks.firstIndex(where: { $0.id == taskID }),
+              let from = tasks[taskIndex].subtasks.firstIndex(where: { $0.id == subtaskID }),
+              let to = tasks[taskIndex].subtasks.firstIndex(where: { $0.id == targetID }) else { return }
+        let moved = tasks[taskIndex].subtasks.remove(at: from)
+        tasks[taskIndex].subtasks.insert(moved, at: to)
+        persist()
+    }
+
+    /// Turns a subtask into a top-level task inserted at `index` (an offset into `tasks`).
+    /// Keeps its title and completed state; does not count as a new completion for the pet.
+    func promoteSubtask(_ subtaskID: UUID, from taskID: UUID, toIndex index: Int) {
+        guard let taskIndex = tasks.firstIndex(where: { $0.id == taskID }),
+              let subtaskIndex = tasks[taskIndex].subtasks.firstIndex(where: { $0.id == subtaskID }) else { return }
+        let subtask = tasks[taskIndex].subtasks.remove(at: subtaskIndex)
+        let promoted = PetTask(
+            id: UUID(),
+            title: subtask.title,
+            isCompleted: subtask.isCompleted,
+            createdAt: Date(),
+            completedAt: subtask.isCompleted ? Date() : nil
+        )
+        tasks.insert(promoted, at: min(max(index, 0), tasks.count))
+        persist()
+        TodoArchiveWriter.recordTaskAdded(promoted)
+    }
+
     func deleteSubtask(_ subtask: Subtask, from task: PetTask) {
         guard let taskIndex = tasks.firstIndex(where: { $0.id == task.id }) else { return }
         tasks[taskIndex].subtasks.removeAll { $0.id == subtask.id }
