@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import UniformTypeIdentifiers
 
 extension UTType {
@@ -168,6 +169,54 @@ struct TaskRowView: View {
     }
 }
 
+/// A `List` row has a single context menu for the whole row, so a `.contextMenu` on a subtask is
+/// shadowed by its task's own menu (right-clicking a subtask offered "Edit" for the *task*).
+/// This overlay claims right-clicks only (taps, drags and hovering still reach the row beneath)
+/// and pops its own menu instead.
+struct RowContextMenu: NSViewRepresentable {
+    struct Item {
+        let title: String
+        let systemImage: String
+        let action: () -> Void
+    }
+
+    let items: [Item]
+
+    func makeNSView(context: Context) -> RightClickMenuView { RightClickMenuView() }
+    func updateNSView(_ view: RightClickMenuView, context: Context) { view.items = items }
+}
+
+final class RightClickMenuView: NSView {
+    var items: [RowContextMenu.Item] = []
+    private var targets: [MenuActionTarget] = []
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let event = NSApp.currentEvent else { return nil }
+        let isSecondaryClick = event.type == .rightMouseDown
+            || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+        return isSecondaryClick ? super.hitTest(point) : nil
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard !items.isEmpty else { return nil }
+        targets = items.map { MenuActionTarget($0.action) }
+        let menu = NSMenu()
+        for (item, target) in zip(items, targets) {
+            let menuItem = NSMenuItem(title: item.title, action: #selector(MenuActionTarget.run), keyEquivalent: "")
+            menuItem.target = target
+            menuItem.image = NSImage(systemSymbolName: item.systemImage, accessibilityDescription: nil)
+            menu.addItem(menuItem)
+        }
+        return menu
+    }
+}
+
+final class MenuActionTarget: NSObject {
+    private let action: () -> Void
+    init(_ action: @escaping () -> Void) { self.action = action }
+    @objc func run() { action() }
+}
+
 struct SubtaskRowView: View {
     let subtask: Subtask
     let taskID: UUID
@@ -224,14 +273,14 @@ struct SubtaskRowView: View {
                 .fill(Color.accentColor.opacity(isDropTargeted ? 0.2 : 0))
         )
         .contentShape(Rectangle())
-        .contextMenu {
-            Button {
-                editedTitle = subtask.title
-                isEditing = true
-            } label: {
-                Label("Edit", systemImage: "pencil")
-            }
-        }
+        .overlay(
+            RowContextMenu(items: [
+                .init(title: "Edit", systemImage: "pencil") {
+                    editedTitle = subtask.title
+                    isEditing = true
+                }
+            ])
+        )
         .dropDestination(for: SubtaskDragRef.self) { items, _ in
             // Reordering only happens inside one task; a subtask dragged from elsewhere is ignored.
             guard let item = items.first, item.taskID == taskID else { return false }
