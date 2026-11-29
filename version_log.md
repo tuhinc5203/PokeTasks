@@ -2,6 +2,14 @@
 
 Every release of PokeTasks is recorded here, newest first.
 
+## v1.1.2
+
+Bug fix
+
+* Fixed editing subtasks. Right-clicking (or two-finger clicking) a subtask used to show the parent task's menu, and "Edit" renamed the parent task instead. A subtask now has its own right-click menu with **Edit**, and it edits the subtask itself. The old double-click rename on subtasks was removed because it got in the way of dragging.
+* Subtasks can now be reordered by dragging one onto another within the same task.
+* A subtask can be dragged out and dropped between main tasks to turn it into a main task. It keeps its title and checked state, and does not count as a new completion for your Pokémon.
+
 ## v1.1.1
 
 Bug fix
