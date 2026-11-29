@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct PetPopoverView: View {
     @ObservedObject var viewModel: TaskListViewModel
@@ -144,6 +145,8 @@ struct PetPopoverView: View {
                             viewModel.deleteSubtask(subtask, from: task)
                         } onRenameSubtask: { subtask, newTitle in
                             viewModel.renameSubtask(subtask, in: task, to: newTitle)
+                        } onMoveSubtask: { dragged, target in
+                            viewModel.moveSubtask(dragged, onto: target, in: task.id)
                         }
                         .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
                         .listRowSeparator(.hidden)
@@ -151,6 +154,16 @@ struct PetPopoverView: View {
                     }
                     .onMove { source, destination in
                         viewModel.moveTask(fromOffsets: source, toOffset: destination)
+                    }
+                    .onInsert(of: [UTType.pokeTasksSubtask]) { index, providers in
+                        // A subtask dropped between main tasks becomes a main task there.
+                        guard let provider = providers.first else { return }
+                        provider.loadDataRepresentation(forTypeIdentifier: UTType.pokeTasksSubtask.identifier) { data, _ in
+                            guard let data, let ref = try? JSONDecoder().decode(SubtaskDragRef.self, from: data) else { return }
+                            DispatchQueue.main.async {
+                                viewModel.promoteSubtask(ref.subtaskID, from: ref.taskID, toIndex: index)
+                            }
+                        }
                     }
                 }
                 .listStyle(.plain)
