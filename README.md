@@ -64,8 +64,8 @@ Each Pokémon has its own heart that works like a completion streak.
 </p>
 
 - **Goes up:** every task or subtask you complete while a Pokémon is active adds **1** heart level, up to **10**.
-- **Decays:** if you go **12 hours** without completing anything for that Pokémon, it loses 1 level, and keeps losing 1 for every further 12 hours, down to 0. Completing a task resets the clock.
-- **Only the active Pokémon decays.** Pokémon sitting in the PC Box are paused, and a Pokémon's clock starts fresh when you make it active again.
+- **Decays while active:** if you go **12 hours** without completing anything for your active Pokémon, it loses 1 heart level, and keeps losing 1 for every further 12 hours, down to 0. Completing a task resets the clock.
+- **Decays in the PC Box:** Pokémon you aren't using lose **1 heart level every 24 hours**, counted from the moment you switched away from them. Switching back to one stops that clock and gives it a fresh 12-hour streak clock, so a Pokémon is never charged for its time in the box beyond what it already lost.
 - Resetting a Pokémon, or turning it shiny, resets its friendship to 0.
 
 ### Level 50: unlock a legendary

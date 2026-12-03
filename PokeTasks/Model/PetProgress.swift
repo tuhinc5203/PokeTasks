@@ -8,6 +8,9 @@ struct PetProgress: Codable {
     var nickname: String? = nil
     var friendshipLevel: Int = 0
     var friendshipAnchorAt: Date? = nil
+    /// When this pet stopped being the active one; drives its slower inactive decay clock.
+    /// nil while active, and for saves that predate inactive decay (a baseline is set on first check).
+    var friendshipInactiveSince: Date? = nil
 
     init(
         level: Int = 0,
@@ -16,7 +19,8 @@ struct PetProgress: Codable {
         legendaryPickPending: Bool = false,
         nickname: String? = nil,
         friendshipLevel: Int = 0,
-        friendshipAnchorAt: Date? = nil
+        friendshipAnchorAt: Date? = nil,
+        friendshipInactiveSince: Date? = nil
     ) {
         self.level = level
         self.isShiny = isShiny
@@ -25,10 +29,11 @@ struct PetProgress: Codable {
         self.nickname = nickname
         self.friendshipLevel = friendshipLevel
         self.friendshipAnchorAt = friendshipAnchorAt
+        self.friendshipInactiveSince = friendshipInactiveSince
     }
 
     private enum CodingKeys: String, CodingKey {
-        case level, isShiny, hasPrestiged, legendaryPickPending, nickname, friendshipLevel, friendshipAnchorAt
+        case level, isShiny, hasPrestiged, legendaryPickPending, nickname, friendshipLevel, friendshipAnchorAt, friendshipInactiveSince
     }
 
     init(from decoder: Decoder) throws {
@@ -41,5 +46,6 @@ struct PetProgress: Codable {
         // Older saved progress predates the friendship meter -- default to an unstarted meter.
         friendshipLevel = try container.decodeIfPresent(Int.self, forKey: .friendshipLevel) ?? 0
         friendshipAnchorAt = try container.decodeIfPresent(Date.self, forKey: .friendshipAnchorAt)
+        friendshipInactiveSince = try container.decodeIfPresent(Date.self, forKey: .friendshipInactiveSince)
     }
 }

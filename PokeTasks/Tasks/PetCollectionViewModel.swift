@@ -29,6 +29,7 @@ final class PetCollectionViewModel: ObservableObject {
     private let unlockRules: GenerationUnlockRules = Gen1UnlockRules()
     private static let maxFriendshipLevel = 10
     private static let friendshipDecayInterval: TimeInterval = 12 * 60 * 60
+    private static let inactiveFriendshipDecayInterval: TimeInterval = 24 * 60 * 60
 
     init(store: PetCollectionStore = PetCollectionStore()) {
         self.store = store
@@ -110,13 +111,25 @@ final class PetCollectionViewModel: ObservableObject {
 
     func setActive(_ lineID: String) {
         guard var progress = state.progressByLineID[lineID] else { return }
-        // A pet's friendship clock only runs while it's active -- restarting it here
-        // means time spent inactive in the PC Box never counts against it.
+        if lineID != state.activeLineID { settleOutgoingActivePet() }
+        // The streak clock restarts whenever a pet becomes active, and its slower
+        // inactive clock stops -- time spent in the PC Box never counts against the streak.
         progress.friendshipAnchorAt = Date()
+        progress.friendshipInactiveSince = nil
         state.progressByLineID[lineID] = progress
         state.activeLineID = lineID
         persist()
         activationTick += 1
+    }
+
+    /// Called just before another pet takes over as active: applies any streak decay the
+    /// outgoing pet already owes, then starts its inactive clock.
+    private func settleOutgoingActivePet() {
+        guard var outgoing = state.progressByLineID[state.activeLineID] else { return }
+        let now = Date()
+        _ = Self.applyDecay(to: &outgoing, anchor: \.friendshipAnchorAt, interval: Self.friendshipDecayInterval, now: now)
+        outgoing.friendshipInactiveSince = now
+        state.progressByLineID[state.activeLineID] = outgoing
     }
 
     func registerCompletion() {
@@ -191,34 +204,57 @@ final class PetCollectionViewModel: ObservableObject {
         progress.hasPrestiged = false
         progress.friendshipLevel = 0
         progress.friendshipAnchorAt = nil
+        progress.friendshipInactiveSince = nil
         state.progressByLineID[state.activeLineID] = progress
         persist()
     }
 
-    /// Applies any friendship decay owed to the active pet since its clock was last checked.
-    /// Only the active pet's clock ever runs -- an inactive pet's `friendshipAnchorAt` is left
-    /// untouched here, so time spent away from it is never counted against it (see `setActive`).
+    /// Applies every friendship decay owed since each clock was last checked. The active pet
+    /// loses 1 level per 12 hours without a completion; every other pet loses 1 level per 24
+    /// hours (measured from when it stopped being active).
     func checkFriendshipDecay() {
-        guard var progress = state.progressByLineID[state.activeLineID] else { return }
-        guard let anchor = progress.friendshipAnchorAt else {
-            progress.friendshipAnchorAt = Date()
-            state.progressByLineID[state.activeLineID] = progress
-            persist()
-            return
+        let now = Date()
+        var changed = false
+        for lineID in Array(state.progressByLineID.keys) {
+            guard var progress = state.progressByLineID[lineID] else { continue }
+            let didChange: Bool
+            if lineID == state.activeLineID {
+                didChange = Self.applyDecay(to: &progress, anchor: \.friendshipAnchorAt, interval: Self.friendshipDecayInterval, now: now)
+            } else {
+                didChange = Self.applyDecay(to: &progress, anchor: \.friendshipInactiveSince, interval: Self.inactiveFriendshipDecayInterval, now: now)
+            }
+            if didChange {
+                state.progressByLineID[lineID] = progress
+                changed = true
+            }
         }
+        if changed { persist() }
+    }
 
-        var elapsed = Date().timeIntervalSince(anchor)
-        guard elapsed >= Self.friendshipDecayInterval, progress.friendshipLevel > 0 else { return }
+    /// Drops friendship by 1 for every whole `interval` since `anchor`, never below 0, and moves
+    /// the anchor forward by exactly the periods consumed so a partial period isn't lost. A
+    /// missing anchor just starts the clock now (nothing is owed yet). Returns whether anything changed.
+    private static func applyDecay(
+        to progress: inout PetProgress,
+        anchor: WritableKeyPath<PetProgress, Date?>,
+        interval: TimeInterval,
+        now: Date
+    ) -> Bool {
+        guard let start = progress[keyPath: anchor] else {
+            progress[keyPath: anchor] = now
+            return true
+        }
+        var elapsed = now.timeIntervalSince(start)
+        guard elapsed >= interval, progress.friendshipLevel > 0 else { return false }
 
-        var newAnchor = anchor
-        while elapsed >= Self.friendshipDecayInterval && progress.friendshipLevel > 0 {
+        var newStart = start
+        while elapsed >= interval && progress.friendshipLevel > 0 {
             progress.friendshipLevel -= 1
-            newAnchor = newAnchor.addingTimeInterval(Self.friendshipDecayInterval)
-            elapsed -= Self.friendshipDecayInterval
+            newStart = newStart.addingTimeInterval(interval)
+            elapsed -= interval
         }
-        progress.friendshipAnchorAt = newAnchor
-        state.progressByLineID[state.activeLineID] = progress
-        persist()
+        progress[keyPath: anchor] = newStart
+        return true
     }
 
     func resetEntireCollection() {
@@ -247,6 +283,7 @@ final class PetCollectionViewModel: ObservableObject {
         progress.legendaryPickPending = false
         progress.friendshipLevel = 0
         progress.friendshipAnchorAt = nil
+        progress.friendshipInactiveSince = nil
         state.progressByLineID[lineID] = progress
         persist()
         pendingShinyClaimLineID = nil
@@ -260,6 +297,7 @@ final class PetCollectionViewModel: ObservableObject {
 
     func claimAutoUnlock() {
         guard let lineID = pendingAutoUnlockID else { return }
+        settleOutgoingActivePet()
         state.progressByLineID[lineID] = PetProgress(level: 1)
         state.activeLineID = lineID
         persist()
@@ -283,6 +321,7 @@ final class PetCollectionViewModel: ObservableObject {
                 break
             }
         }
+        settleOutgoingActivePet()
         state.progressByLineID[birdID] = PetProgress(level: 1)
         state.activeLineID = birdID
         persist()
