@@ -2,6 +2,14 @@
 
 Every release of PokeTasks is recorded here, newest first.
 
+## v1.2
+
+New feature
+
+* Pokémon you aren't using now lose friendship too. Each one in the PC Box loses 1 heart level every 24 hours, counted from the moment you switched away from it. Your active Pokémon still loses 1 level for every 12 hours without a completion.
+* Switching back to a Pokémon stops its box clock and starts it with a fresh 12-hour streak, so it is never charged for time in the box beyond what it already lost.
+* When you update, Pokémon already in your box keep their current friendship; their 24-hour clock starts from your first launch of this version.
+
 ## v1.1.2
 
 Bug fix
